@@ -914,7 +914,11 @@ function Upload({onBack}: {onBack: () => void}) {
   const [sending, setSending] = useState(false);
   const [submissionMessage, setSubmissionMessage] = useState("");
   const [queue, setQueue] = useState<Submission[] | null>(null);
-  const [isCurator] = useState(() =>
+  // Who is signed in through Cloudflare Access: the page then shows the address instead of
+  // «Войти», and a curator gets the queue at once. «role=curator» in the address (left by the
+  // login page) only shows the curator tools before the answer arrives.
+  const [signedIn, setSignedIn] = useState<string | null>(null);
+  const [isCurator, setIsCurator] = useState(() =>
     window.location.hash.includes("role=curator"),
   );
   const [queueError, setQueueError] = useState("");
@@ -1085,6 +1089,18 @@ function Upload({onBack}: {onBack: () => void}) {
       })
       .catch((error) => setQueueError(error.message));
   };
+  useEffect(() => {
+    if (!__ADMIN__ || isPublicSite()) return;
+    void jsonRequest<{email: string | null; role: string | null}>("/api/admin/whoami")
+      .then((me) => {
+        setSignedIn(me.email);
+        setIsCurator(me.role === "curator");
+      })
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (isCurator) refreshQueue();
+  }, [isCurator]);
   const openPreview = async (item: Submission) => {
     setPreviewBusy(true);
     setPreviewError("");
@@ -1188,20 +1204,28 @@ function Upload({onBack}: {onBack: () => void}) {
         </div>
       </div>
       <p className="upload-intro">
-        Войдите перед отправкой, затем выберите PDF, сверьте обложку и проверьте
-        страницы. После отправки файл попадёт куратору на проверку.
+        {signedIn ? "Выберите" : "Войдите перед отправкой, затем выберите"} PDF,
+        сверьте обложку и проверьте страницы. После отправки файл попадёт
+        куратору на проверку.
       </p>
       <div className="button-row access-actions">
-        <a className="outline-button" href="/api/admin/login?return=%2F%23add">
-          Войти
-        </a>
+        {signedIn ? (
+          <p className="signed-in">
+            Вы вошли как <strong>{signedIn}</strong>
+            {isCurator && " · куратор"}
+          </p>
+        ) : (
+          <a className="outline-button" href="/api/admin/login?return=%2F%23add">
+            Войти
+          </a>
+        )}
         {isCurator && (
           <button
             className="outline-button"
             type="button"
             onClick={refreshQueue}
           >
-            Показать очередь куратору
+            Обновить очередь
           </button>
         )}
       </div>
@@ -1210,6 +1234,185 @@ function Upload({onBack}: {onBack: () => void}) {
         <p className="form-error" role="alert">
           Очередь не загрузилась: {queueError}
         </p>
+      )}
+      {preview && (
+        <section
+          className="review-step submission-preview"
+          aria-labelledby="submission-preview-title"
+        >
+          <div className="review-topline">
+            <div>
+              <span className="black-label">Предпросмотр заявки</span>
+              <h2 id="submission-preview-title">
+                {issueLabel(preview.item)} ·{" "}
+                {preview.item.year}
+              </h2>
+              <p>{preview.item.filename}</p>
+            </div>
+            <button
+              className="text-button"
+              type="button"
+              onClick={closePreview}
+            >
+              Закрыть
+            </button>
+          </div>
+          <div className="review-workspace">
+            <nav
+              className="review-thumbnails"
+              aria-label="Страницы PDF заявки"
+            >
+              {preview.thumbnails.map((src, index) => (
+                <button
+                  key={index}
+                  className={`thumbnail ${previewPage === index + 1 ? "selected" : ""}`}
+                  onClick={() => setPreviewPage(index + 1)}
+                  aria-label={`Открыть страницу ${index + 1}`}
+                >
+                  <img src={src} alt="" />
+                  <span>{index + 1}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="review-canvas">
+              <PdfCanvas pdf={preview.pdf} page={previewPage} width={700} />
+            </div>
+          </div>
+          <div className="review-pagination">
+            <button
+              className="outline-button"
+              disabled={previewPage <= 1}
+              onClick={() => setPreviewPage((v) => v - 1)}
+            >
+              Предыдущий
+            </button>
+            <span>
+              Страница {previewPage} из {preview.pdf.numPages}
+            </span>
+            <button
+              className="outline-button"
+              disabled={previewPage >= preview.pdf.numPages}
+              onClick={() => setPreviewPage((v) => v + 1)}
+            >
+              Следующий
+            </button>
+          </div>
+        </section>
+      )}
+      {previewBusy && (
+        <div className="loading-message" role="status">
+          <span className="loading-dot" />
+          Готовим предпросмотр…
+        </div>
+      )}
+      {previewError && (
+        <div className="form-error" role="alert">
+          {previewError}
+        </div>
+      )}
+      {queue && (
+        <section className="submission-queue" aria-labelledby="queue-title">
+          <span className="black-label">Только для кураторов</span>
+          <h2 id="queue-title">Очередь заявок</h2>
+          {queueError && (
+            <p className="form-error" role="alert">
+              {queueError}
+            </p>
+          )}
+          {__ADMIN__ && (queue ?? []).some((item) => item.status === "pending") && (
+            <button
+              className="primary-button approve-all"
+              type="button"
+              disabled={moderating !== null}
+              onClick={() => void approveAll()}
+            >
+              Одобрить все ({(queue ?? []).filter((item) => item.status === "pending").length})
+            </button>
+          )}
+          {recognizing && (
+            <p className="curator-message" role="status">
+              {recognition || `Готовим ${isSpecial(recognizing) ? "спецвыпуск" : `№ ${recognizing.number}`} к распознаванию…`}
+              {recognitionQueue.length > 0 && ` · в очереди ещё ${recognitionQueue.length}`}
+            </p>
+          )}
+          {recognitionLog.length > 0 && (
+            <ul className="recognition-log">
+              {recognitionLog.map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+          )}
+          {queue.length === 0 ? (
+            <p>Новых заявок нет.</p>
+          ) : (
+            <div className="queue-list">
+              {queue.map((item) => (
+                <article className="queue-item" key={item.id}>
+                  <div className="queue-item-main">
+                    <strong>
+                      {issueLabel(item)} · {item.year}
+                    </strong>
+                    <span>{item.dateLabel}</span>
+                    <span>{item.pages} страниц</span>
+                  </div>
+                  <div className="queue-item-file">
+                    <strong>{item.filename}</strong>
+                    <span
+                      className={`queue-status queue-status-${item.status}`}
+                    >
+                      {item.status === "pending"
+                        ? "На проверке"
+                        : item.status === "approved"
+                          ? "Одобрено"
+                          : item.status === "rejected"
+                            ? "Отклонено"
+                            : item.status}
+                    </span>
+                  </div>
+                  <div className="queue-item-actions">
+                    <button
+                      className="outline-button"
+                      type="button"
+                      onClick={() => void openPreview(item)}
+                    >
+                      Предпросмотр
+                    </button>
+                    {__ADMIN__ && item.status === "approved" && (
+                      <button
+                        className="outline-button"
+                        type="button"
+                        disabled={recognizing?.id === item.id || recognitionQueue.some((job) => job.id === item.id)}
+                        onClick={() => enqueueRecognition(item)}
+                      >
+                        Распознать подписи
+                      </button>
+                    )}
+                    {item.status === "pending" && (
+                      <>
+                        <button
+                          className="primary-button"
+                          type="button"
+                          disabled={moderating !== null}
+                          onClick={() => void moderate(item, "approve")}
+                        >
+                          Одобрить
+                        </button>
+                        <button
+                          className="text-button"
+                          type="button"
+                          disabled={moderating !== null}
+                          onClick={() => void moderate(item, "reject")}
+                        >
+                          Отклонить
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       )}
       <ol className="steps" aria-label="Шаги добавления">
         {["Выбрать PDF", "Проверить данные", "Посмотреть страницы"].map(
@@ -1553,185 +1756,6 @@ function Upload({onBack}: {onBack: () => void}) {
               </p>
             </section>
           )}
-          {preview && (
-            <section
-              className="review-step submission-preview"
-              aria-labelledby="submission-preview-title"
-            >
-              <div className="review-topline">
-                <div>
-                  <span className="black-label">Предпросмотр заявки</span>
-                  <h2 id="submission-preview-title">
-                    {issueLabel(preview.item)} ·{" "}
-                    {preview.item.year}
-                  </h2>
-                  <p>{preview.item.filename}</p>
-                </div>
-                <button
-                  className="text-button"
-                  type="button"
-                  onClick={closePreview}
-                >
-                  Закрыть
-                </button>
-              </div>
-              <div className="review-workspace">
-                <nav
-                  className="review-thumbnails"
-                  aria-label="Страницы PDF заявки"
-                >
-                  {preview.thumbnails.map((src, index) => (
-                    <button
-                      key={index}
-                      className={`thumbnail ${previewPage === index + 1 ? "selected" : ""}`}
-                      onClick={() => setPreviewPage(index + 1)}
-                      aria-label={`Открыть страницу ${index + 1}`}
-                    >
-                      <img src={src} alt="" />
-                      <span>{index + 1}</span>
-                    </button>
-                  ))}
-                </nav>
-                <div className="review-canvas">
-                  <PdfCanvas pdf={preview.pdf} page={previewPage} width={700} />
-                </div>
-              </div>
-              <div className="review-pagination">
-                <button
-                  className="outline-button"
-                  disabled={previewPage <= 1}
-                  onClick={() => setPreviewPage((v) => v - 1)}
-                >
-                  Предыдущий
-                </button>
-                <span>
-                  Страница {previewPage} из {preview.pdf.numPages}
-                </span>
-                <button
-                  className="outline-button"
-                  disabled={previewPage >= preview.pdf.numPages}
-                  onClick={() => setPreviewPage((v) => v + 1)}
-                >
-                  Следующий
-                </button>
-              </div>
-            </section>
-          )}
-          {previewBusy && (
-            <div className="loading-message" role="status">
-              <span className="loading-dot" />
-              Готовим предпросмотр…
-            </div>
-          )}
-          {previewError && (
-            <div className="form-error" role="alert">
-              {previewError}
-            </div>
-          )}
-          {queue && (
-            <section className="submission-queue" aria-labelledby="queue-title">
-              <span className="black-label">Только для кураторов</span>
-              <h2 id="queue-title">Очередь заявок</h2>
-              {queueError && (
-                <p className="form-error" role="alert">
-                  {queueError}
-                </p>
-              )}
-              {__ADMIN__ && (queue ?? []).some((item) => item.status === "pending") && (
-                <button
-                  className="primary-button approve-all"
-                  type="button"
-                  disabled={moderating !== null}
-                  onClick={() => void approveAll()}
-                >
-                  Одобрить все ({(queue ?? []).filter((item) => item.status === "pending").length})
-                </button>
-              )}
-              {recognizing && (
-                <p className="curator-message" role="status">
-                  {recognition || `Готовим ${isSpecial(recognizing) ? "спецвыпуск" : `№ ${recognizing.number}`} к распознаванию…`}
-                  {recognitionQueue.length > 0 && ` · в очереди ещё ${recognitionQueue.length}`}
-                </p>
-              )}
-              {recognitionLog.length > 0 && (
-                <ul className="recognition-log">
-                  {recognitionLog.map((line, index) => (
-                    <li key={index}>{line}</li>
-                  ))}
-                </ul>
-              )}
-              {queue.length === 0 ? (
-                <p>Новых заявок нет.</p>
-              ) : (
-                <div className="queue-list">
-                  {queue.map((item) => (
-                    <article className="queue-item" key={item.id}>
-                      <div className="queue-item-main">
-                        <strong>
-                          {issueLabel(item)} · {item.year}
-                        </strong>
-                        <span>{item.dateLabel}</span>
-                        <span>{item.pages} страниц</span>
-                      </div>
-                      <div className="queue-item-file">
-                        <strong>{item.filename}</strong>
-                        <span
-                          className={`queue-status queue-status-${item.status}`}
-                        >
-                          {item.status === "pending"
-                            ? "На проверке"
-                            : item.status === "approved"
-                              ? "Одобрено"
-                              : item.status === "rejected"
-                                ? "Отклонено"
-                                : item.status}
-                        </span>
-                      </div>
-                      <div className="queue-item-actions">
-                        <button
-                          className="outline-button"
-                          type="button"
-                          onClick={() => void openPreview(item)}
-                        >
-                          Предпросмотр
-                        </button>
-                        {__ADMIN__ && item.status === "approved" && (
-                          <button
-                            className="outline-button"
-                            type="button"
-                            disabled={recognizing?.id === item.id || recognitionQueue.some((job) => job.id === item.id)}
-                            onClick={() => enqueueRecognition(item)}
-                          >
-                            Распознать подписи
-                          </button>
-                        )}
-                        {item.status === "pending" && (
-                          <>
-                            <button
-                              className="primary-button"
-                              type="button"
-                              disabled={moderating !== null}
-                              onClick={() => void moderate(item, "approve")}
-                            >
-                              Одобрить
-                            </button>
-                            <button
-                              className="text-button"
-                              type="button"
-                              disabled={moderating !== null}
-                              onClick={() => void moderate(item, "reject")}
-                            >
-                              Отклонить
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
         </>
       )}
     </main>
@@ -1950,8 +1974,9 @@ export default function Home() {
             </a>
           )}
         </nav>
-        {/* Uploading lives on the admin site; the public site links there from the footer. */}
-        {__ADMIN__ && (
+        {/* Uploading lives on the admin site; the public site links there from the footer.
+            On the upload page itself the button would lead nowhere. */}
+        {__ADMIN__ && screen.kind !== "upload" && (
           <button
             className="header-add"
             onClick={() => navigate({kind: "upload"})}
