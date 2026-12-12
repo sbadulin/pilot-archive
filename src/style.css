@@ -548,6 +548,8 @@ button, a { transition: background-color .15s, color .15s, border-color .15s; }
 
 .access-actions { margin-top: 18px; gap: 14px; }
 .access-actions .outline-button { min-width: 132px; }
+.signed-in { align-self: center; font-size: 15px; color: var(--muted); }
+.signed-in strong { color: var(--ink); font-weight: 600; }
 
 .view-mode { display: inline-flex; margin-left: auto; border: 1px solid var(--line); }
 .view-mode button { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 8px 11px; font-size: 12px; font-weight: 600; }
