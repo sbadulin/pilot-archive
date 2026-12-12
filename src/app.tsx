@@ -2,6 +2,7 @@
 
 import {pickSlogan} from "./slogans";
 import {
+  Fragment,
   lazy,
   Suspense,
   useCallback,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import {adminUrl, isPublicSite, manifestUrl} from "./config";
 import {groupSpreads, printedPages} from "./readerLayout";
+import {issueKey, missingLabel, missingPages} from "./missingPages";
 import {Checkbox} from "./checkbox";
 import {AuthorSearch} from "./authorSearchView";
 import {authorHref, linkedAuthor, showAuthorInAddress} from "./authorLink";
@@ -521,9 +523,11 @@ function Reader({
   const pinchLayer = useRef<HTMLDivElement>(null);
   usePinchZoom(viewport, pinchLayer, zoom, setZoom);
   const pageNodes = useRef<Record<number, HTMLElement | null>>({});
+  // Printed pages the scan lacks: the numbering jumps over them and the reader names the gap.
+  const missing = useMemo(() => missingPages(issueKey(issue)), [issue]);
   const numbering = useMemo(
-    () => printedPages(issue.pages, largePages),
-    [issue.pages, largePages],
+    () => printedPages(issue.pages, largePages, missing),
+    [issue.pages, largePages, missing],
   );
   const goPage = useCallback(
     (next: number) => {
@@ -546,7 +550,7 @@ function Reader({
     },
     [issue, viewMode, numbering],
   );
-  const spreadGroups = groupSpreads(issue.pages, largePages);
+  const spreadGroups = groupSpreads(issue.pages, largePages, missing);
   const pageCaption = (sheet: number) =>
     `${largePages.includes(sheet) ? "Страницы" : "Страница"} ${numbering.label(sheet)}`;
   useEffect(() => {
@@ -575,7 +579,7 @@ function Reader({
           );
           setLargePages(detected);
           // Links name printed pages, so move to the sheet that holds the linked page.
-          const linked = printedPages(result.numPages, detected).sheetFor(
+          const linked = printedPages(result.numPages, detected, missing).sheetFor(
             initialPage,
           );
           setPage((current) => (current === initialSheet ? linked : current));
@@ -759,8 +763,14 @@ function Reader({
         {showPages && (
           <nav className="thumbnails" aria-label="Страницы выпуска" ref={thumbnails}>
             {Array.from({length: issue.pages}, (_, i) => i + 1).map((n) => (
+              <Fragment key={n}>
+              {numbering.gapBefore(n).length > 0 && (
+                <p className="page-gap">
+                  {numbering.gapBefore(n).length > 1 ? "Нет страниц" : "Нет страницы"}{" "}
+                  {missingLabel(numbering.gapBefore(n))}
+                </p>
+              )}
               <button
-                key={n}
                 className={`thumbnail ${page === n ? "selected" : ""}`}
                 aria-current={page === n ? "page" : undefined}
                 onClick={() => goPage(n)}
@@ -772,6 +782,7 @@ function Reader({
                 )}
                 <span>{n === 1 ? "1 · Обложка" : pageCaption(n)}</span>
               </button>
+              </Fragment>
             ))}
           </nav>
         )}
@@ -874,7 +885,11 @@ function Reader({
         </div>
       </div>
       <footer className="reader-footer">
-        <span>{issue.pages} страниц в PDF.</span>
+        <span>
+          {issue.pages} страниц в PDF.
+          {missing.length > 0 &&
+            ` ${missing.length > 1 ? "Страниц" : "Страницы"} ${missingLabel(missing)} в скане нет: этот экземпляр неполный.`}
+        </span>
         <span>
           ← → листать
           <span className="shortcut">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} + колёсико — масштаб</span>
@@ -2084,6 +2099,8 @@ export default function Home() {
                         <time dateTime={issue.date}>{issue.dateLabel}</time>
                         <span className="issue-format">
                           PDF · {issue.pages} стр.
+                          {missingPages(issueKey(issue)).length > 0 &&
+                            ` · нет стр. ${missingLabel(missingPages(issueKey(issue)))}`}
                         </span>
                       </div>
                     </article>

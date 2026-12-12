@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { groupSpreads, printedPages } from '../src/readerLayout.ts';
 import { parseFilename, validateMetadata, issues, issuePdfUrl, scanUrl } from '../src/metadata.ts';
 import { roleForEmail, canPublish } from '../src/ingestion.ts';
+import { missingLabel, missingPages } from '../src/missingPages.ts';
 
 test('front and back covers remain single in even and odd documents', () => {
   assert.deepEqual(groupSpreads(6), [[1], [2, 3], [4, 5], [6]]);
@@ -31,6 +32,25 @@ test('large sheets hold two printed pages, shifting the numbers after them', () 
   assert.equal(layout.sheetFor(99), 15);
   assert.equal(printedPages(6).label(4), '4');
   assert.equal(printedPages(6).total, 6);
+});
+test('pages missing from a scan are skipped in the numbering', () => {
+  // №10 (0257) 2006: 20 sheets, printed pages 11–14 were never scanned.
+  const layout = printedPages(20, [], missingPages('2006-10-0257'));
+  assert.equal(layout.total, 24);
+  assert.equal(layout.label(10), '10');
+  assert.equal(layout.label(11), '15');
+  assert.equal(layout.label(20), '24');
+  assert.equal(layout.sheetFor(15), 11);
+  assert.equal(layout.sheetFor(12), 10);
+  assert.deepEqual(layout.gapBefore(11), [11, 12, 13, 14]);
+  assert.deepEqual(layout.gapBefore(10), []);
+  // Pages 10 and 15 are not facing pages, so the spreads view keeps them apart.
+  assert.ok(!groupSpreads(20, [], missingPages('2006-10-0257')).some(group => group.includes(10) && group.includes(11)));
+  // Pages lost at the back still count in the total.
+  assert.equal(printedPages(6, [], [7, 8]).total, 8);
+  assert.equal(missingLabel([11, 12, 13, 14]), '11–14');
+  assert.equal(missingLabel([3, 7, 8]), '3, 7–8');
+  assert.deepEqual(missingPages('2000-01-0066'), []);
 });
 test('all recovered issue identities and file names parse correctly', () => {
   assert.equal(issues.length, 8);

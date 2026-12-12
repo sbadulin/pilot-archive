@@ -5,6 +5,7 @@ import { normalizeName } from './authorNames.ts';
 import { foldCase, matchesQuery, MIN_QUERY } from './authorSearch.ts';
 import { classifyNick, nickCore, withAdjectives } from './pagerNicks.ts';
 import { messageWhere, type PagerSite, type SiteMessage, type SiteProfile } from './pagerSite.ts';
+import { missingPages } from './missingPages.ts';
 import { printedPages } from './readerLayout.ts';
 
 export { MIN_QUERY };
@@ -27,7 +28,7 @@ export function preparePager(site: PagerSite): PagerModel {
   const messages = site.messages.map((message: SiteMessage): FeedMessage => {
     const { issue, sheet } = messageWhere(message.id);
     // Only sheets before this one shift its number, so the count can stop at it.
-    const numbering = printedPages(sheet, site.spreads?.[issue]);
+    const numbering = printedPages(sheet, site.spreads?.[issue], missingPages(issue));
     return { id: message.id, date: site.dates[issue] ?? '', issue, sheet, page: numbering.first(sheet), pages: numbering.label(sheet), from: message.from ?? null, to: message.to ?? [], text: message.text, nicks: message.nicks ?? [], toKeys: [] };
   });
   messages.sort((a, b) => a.date.localeCompare(b.date));

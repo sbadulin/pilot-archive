@@ -16,6 +16,7 @@ import { homedir } from 'node:os';
 import { claudeArgs } from './claude-cli.mjs';
 import { spreadSheets } from './spreads.mjs';
 import { printedPages } from '../src/readerLayout.ts';
+import { missingPages } from '../src/missingPages.ts';
 import { creditId, creditsFromSheet } from '../src/authorNames.ts';
 import { bylineEntries, captionEntries, closuresFrom, sheetResult } from '../src/localCredits.ts';
 
@@ -71,7 +72,7 @@ if (bylines.length || captions.length) {
   answer = JSON.parse(body.slice(body.indexOf('{'), body.lastIndexOf('}') + 1));
 }
 
-const printed = printedPages(pageCount, spreadSheets(pdf));
+const printed = printedPages(pageCount, spreadSheets(pdf), missingPages(`${issue.year}-${issue.number}-${issue.serial}`));
 const sql = (value) => (value === null || value === undefined ? 'NULL' : `'${String(value).replace(/'/g, "''")}'`);
 const now = new Date().toISOString();
 const statements = [];
