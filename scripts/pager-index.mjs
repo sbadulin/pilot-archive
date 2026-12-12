@@ -37,6 +37,12 @@ const exists = path => access(path).then(() => true, () => false);
 const isPager = (sheet, article) =>
   sheet.result?.pageType === 'pager' || /пейджер|pager/i.test(article.rubric ?? '');
 
+// Полосы-перепечатки: их сообщения из другого номера и получили бы чужую дату, а когда тот
+// номер попадёт в архив — задвоились бы.
+const REPRINTS = {
+  '2006-19-0266/sheet-11.json': 'перепечатка полосы «Пейджера» из № 41 (0158) от 10 октября 2001 года',
+};
+
 const prompt = messages => `Ниже сообщения из рубрики «Пейджер» молодёжной газеты 2000 года (JSON: i — номер, title — заголовок, если есть, text — текст, byline — подпись, если отделена).
 Для каждого сообщения определи:
 - to — кому адресовано: имена, прозвища, классы, группы, школы, как названы в начале текста или в обращениях, в именительном падеже («Гучеву Косте» → «Костя Гучев», «8Бе СШ 8» → «8 «Б» СШ 8»); несколько адресатов — несколько строк; «всем» — если адресовано всем; пустой список, если адресата нет;
@@ -61,7 +67,7 @@ for (const issue of issues) {
   const files = (await readdir(join(cacheRoot, issue))).filter(name => /^sheet-\d+\.json$/.test(name)).sort();
   for (const file of files) {
     const sheet = JSON.parse(await readFile(join(cacheRoot, issue, file), 'utf8'));
-    if (sheet.status !== 'ok') continue;
+    if (sheet.status !== 'ok' || REPRINTS[`${issue}/${file}`]) continue;
     // Материалы не из пейджера остаются пустыми: номер материала (article) совпадает с sheet-NN.json.
     const articles = (sheet.result.articles ?? []).map(article => (isPager(sheet, article) ? article : {}));
     const messages = splitArticles(articles);

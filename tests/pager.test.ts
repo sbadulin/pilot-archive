@@ -284,3 +284,25 @@ test('a joint signature counts for each of its authors and makes no nick of its 
   assert.equal(byName.has('ICEPAC&Liga-X'), false);
   assert.ok(byName.get('ICEPAC')?.spellings.includes('ICEPAC&Liga-X'));
 });
+
+test('a DJ name is a nick; a lone DJ and a joint signature are not', () => {
+  for (const name of ['DJ VIT', 'Dj L', 'DJ Лера']) assert.equal(classifyNick(name), 'unique', name);
+  assert.equal(classifyNick('Dj'), 'generic');
+  assert.notEqual(classifyNick('DJ Poison & Cr@zy'), 'unique');
+});
+
+test('each paragraph under a section heading is a message; a P.S. stays with its message', () => {
+  const pieces = splitArticles([
+    { rubric: 'PAGER • ПЕЙДЖЕР', title: 'Ищем', text: 'Нужны музыканты. Обращаться по телефону.\n\nДарья! Ваша статья великолепна! Bloodgirl' },
+    { rubric: 'PAGER • ПЕЙДЖЕР', title: 'Сообщаем', text: 'А я всё равно умнее. Труп.\n\nP.S. Винни, с Днём Рождения.\n\nЯ канула в бездну. Труп' },
+  ]);
+  assert.deepEqual(pieces.map((piece) => [piece.title, piece.text.slice(0, 12)]), [
+    [null, 'Нужны музыка'], [null, 'Дарья! Ваша '], [null, 'А я всё равн'], [null, 'Я канула в б'],
+  ]);
+  assert.match(pieces[2].text, /P\.S\. Винни/);
+});
+
+test('numbered messages under a section heading keep their numbers', () => {
+  const pieces = splitArticles([{ title: 'ИЩУ', text: '1. Эй, люди! Ждём.\n\n2. Рома, приходи. Мила\n\n3. Всем привет. Порше.' }]);
+  assert.deepEqual(pieces.map((piece) => piece.seq), [1, 2, 3]);
+});
