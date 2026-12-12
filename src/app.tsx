@@ -2124,9 +2124,13 @@ export default function Home() {
                         <time dateTime={issue.date}>{issue.dateLabel}</time>
                         <span className="issue-format">
                           PDF · {issue.pages} стр.
-                          {missingPages(issueKey(issue)).length > 0 &&
-                            ` · нет стр. ${missingLabel(missingPages(issueKey(issue)))}`}
                         </span>
+                        {/* A scan without some pages: a label, so it shows before the issue is opened. */}
+                        {missingPages(issueKey(issue)).length > 0 && (
+                          <span className="issue-gap">
+                            Неполный: нет стр. {missingLabel(missingPages(issueKey(issue)))}
+                          </span>
+                        )}
                       </div>
                     </article>
                   ))}
