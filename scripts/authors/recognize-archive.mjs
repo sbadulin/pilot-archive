@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseFilename } from '../../src/metadata.ts';
 import { printedPages } from '../../src/readerLayout.ts';
+import { missingPages } from '../../src/missingPages.ts';
 import { recognizeSheet } from './ai.mjs';
 
 const [dir, ...flags] = process.argv.slice(2);
@@ -16,12 +17,12 @@ const PARALLEL = 3;
 if (!dir) throw new Error('Usage: recognize-archive.mjs <originals-dir> [--cache=<dir>] [--only=<filename part>]');
 
 // Same rule as the reader: a sheet 1.3× larger than the median one is a two-page spread.
-function sheetLayout(pdf) {
+function sheetLayout(pdf, key) {
   const info = execFileSync('pdfinfo', ['-f', '1', '-l', '999', pdf], { encoding: 'utf8' });
   const areas = [...info.matchAll(/^Page\s+\d+ size:\s+([\d.]+) x ([\d.]+)/gm)].map((m) => Number(m[1]) * Number(m[2]));
   const typical = [...areas].sort((a, b) => a - b)[Math.floor(areas.length / 2)];
   const large = areas.flatMap((area, i) => (area > typical * 1.3 ? [i + 1] : []));
-  return { count: areas.length, printed: printedPages(areas.length, large) };
+  return { count: areas.length, printed: printedPages(areas.length, large, missingPages(key)) };
 }
 
 function renderSheet(pdf, sheet) {
@@ -39,7 +40,7 @@ async function processIssue(pdf) {
   const issue = { year, number: meta.number.padStart(2, '0'), serial: meta.serial, date: meta.date };
   const issueDir = join(cacheDir, `${year}-${issue.number}-${issue.serial}`);
   mkdirSync(issueDir, { recursive: true });
-  const { count, printed } = sheetLayout(pdf);
+  const { count, printed } = sheetLayout(pdf, basename(issueDir));
 
   const sheets = Array.from({ length: count }, (_, i) => i + 1).filter((s) => !existsSync(join(issueDir, `sheet-${String(s).padStart(2, '0')}.json`)));
   const queue = [...sheets];

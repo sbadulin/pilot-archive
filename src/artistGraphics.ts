@@ -3,6 +3,7 @@
 // hand-kept rules in scripts/graphics-artists.json. The catalogue numbers sheets; links name printed
 // pages, so each drawing carries both.
 import { normalizeName } from './authorNames.ts';
+import { missingPages } from './missingPages.ts';
 import { printedPages } from './readerLayout.ts';
 
 // One graphic of the catalogue, as the marking agents write it. box is in pixels of page-NN.jpg.
@@ -44,7 +45,7 @@ export function buildGraphicsSite(issues: CatalogIssue[], rules: GraphicsRules):
     const exclude = new Set(rule.exclude ?? []);
     const drawings: SiteDrawing[] = [];
     for (const issue of issues) {
-      const numbering = printedPages(issue.sheets, issue.spreads);
+      const numbering = printedPages(issue.sheets, issue.spreads, missingPages(issue.issue));
       for (const graphic of issue.graphics) {
         const id = drawingId(graphic);
         const marked = rule.auto === 'veselov' && graphic.veselov === 'yes';

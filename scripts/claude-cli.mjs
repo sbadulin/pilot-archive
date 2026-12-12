@@ -11,12 +11,21 @@
 // «[неразборчиво]» на целом пейджере. Экономия при этом мала (около $0.13 за полосу против
 // $0.13–0.19 у Opus без MCP): главное сберегают флаги ниже, а не модель. Другую модель задаёт
 // PILOT_CLAUDE_MODEL.
+//
+// Ещё дешевле без системного промпта Claude Code, без настроек и CLAUDE.md проекта и из пустой
+// папки (claudeOptions): служебный контекст вызова падает с ~18,7 тыс. токенов до ~3,8 тыс.
+// Распознаванию полос (effort: 'low') хватает малого числа размышлений. Замер 12.12.2026 на четырёх
+// полосах выпусков 2005–2006 годов: полоса $0.14 → $0.08–0.09, а заголовки, подписи и доля слов
+// tesseract (ocr-coverage) те же, рамки материалов в пределах обычного разброса.
+
+const SYSTEM_PROMPT = 'Ты выполняешь одну задачу для скрипта газетного архива. Пользуйся только разрешёнными инструментами и отвечай строго в формате, который просит пользователь.';
+import { tmpdir } from 'node:os';
 
 const EMPTY_MCP = JSON.stringify({ mcpServers: {} });
 export const CLAUDE_MODEL = process.env.PILOT_CLAUDE_MODEL || 'opus';
 
-/** @param {string} prompt @param {{ read?: boolean }} [options] */
-export function claudeArgs(prompt, { read = false } = {}) {
+/** @param {string} prompt @param {{ read?: boolean, effort?: 'low' | 'medium' | 'high' }} [options] */
+export function claudeArgs(prompt, { read = false, effort } = {}) {
   return [
     '-p',
     prompt,
@@ -29,10 +38,18 @@ export function claudeArgs(prompt, { read = false } = {}) {
     '--mcp-config',
     EMPTY_MCP,
     '--disable-slash-commands',
+    '--system-prompt',
+    SYSTEM_PROMPT,
+    ...(effort ? ['--effort', effort] : []),
     '--setting-sources',
-    'project',
+    '',
     '--no-session-persistence',
     '--output-format',
     'json',
   ];
 }
+
+// Параметры execFile для `claude`: запуск из временной папки, чтобы CLI не подмешивал сведения о
+// репозитории. Картинки и файлы передаются абсолютными путями.
+/** @template T @param {T} options */
+export const claudeOptions = (options) => ({ cwd: tmpdir(), ...options });

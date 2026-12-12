@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { homedir } from 'node:os';
-import { claudeArgs } from './claude-cli.mjs';
+import { claudeArgs, claudeOptions } from './claude-cli.mjs';
 import { isShortened, sheetCoverage } from './ocr-coverage.mjs';
 
 const run = promisify(execFile);
@@ -85,7 +85,7 @@ async function readTextInStrips(page) {
     const strip = join(dir, `page-${pad(page)}-strip${index + 1}.jpg`);
     await run('magick', [full, '-crop', `${Math.round((right - left) * width)}x${height}+${Math.round(left * width)}+0`, '+repage', '-quality', '88', strip]);
     const note = `\n\nЭто вертикальная полоса ${index + 1} из ${STRIPS} одной газетной полосы (от ${Math.round(left * 100)}% до ${Math.round(right * 100)}% ширины), полное разрешение. Перепиши только материалы, которые целиком или в основном находятся в этой полосе; материалы, обрезанные краем, пропусти — их перепишут из соседней полосы. Рамки box указывай в процентах ЭТОЙ полосы.`;
-    const { stdout } = await run('claude', claudeArgs(prompt.replace('{{IMAGE}}', strip) + note, { read: true }), { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 });
+    const { stdout } = await run('claude', claudeArgs(prompt.replace('{{IMAGE}}', strip) + note, { read: true }), claudeOptions({ maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }));
     const response = JSON.parse(stdout);
     if (response.is_error) throw new Error(response.result);
     const result = parseJson(response.result);
@@ -129,8 +129,8 @@ async function readText(page) {
   try {
     ({ stdout } = await run(
       'claude',
-      claudeArgs(prompt.replace('{{IMAGE}}', image), { read: true }),
-      { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 },
+      claudeArgs(prompt.replace('{{IMAGE}}', image), { read: true, effort: 'low' }),
+      claudeOptions({ maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 }),
     ));
   } catch (error) {
     // Плотный пейджер целиком не успевает за 15 минут (код 143). Помечаем полосу как неудачную,

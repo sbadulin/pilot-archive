@@ -339,6 +339,8 @@ button, a { transition: background-color .15s, color .15s, border-color .15s; }
 .thumbnail img { width: 100%; height: auto; }
 .thumbnail span { display: block; font-size: 12px; margin-top: 7px; line-height: 1.3; }
 .thumbnail.selected { border-color: var(--ink); background: #e1e5c9; }
+/* Pages missing from the scan: a dashed break in the strip, where the numbers jump. */
+.page-gap { margin: 0 0 13px; padding: 9px 4px; border-block: 1px dashed var(--muted); font-size: 12px; line-height: 1.3; text-align: center; color: var(--muted); }
 .thumbnail:hover { background: #dedfd1; }
 .sheet-viewport { flex: 1; min-width: 0; overflow: auto; background: #dcded4; touch-action: pan-x pan-y; }
 .sheet-info { display: flex; justify-content: space-between; gap: 20px; padding: 16px 24px 12px; font-size: 13px; color: #53584a; position: sticky; left: 0; }
@@ -513,6 +515,7 @@ button, a { transition: background-color .15s, color .15s, border-color .15s; }
   .thumbnails { order: 2; width: 100%; height: 112px; display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 7px 12px; border-top: 1px solid var(--line); }
   .thumbnails .thumbnail { width: 65px; flex-shrink: 0; margin: 0; padding: 3px; }
   .thumbnails .thumbnail img { height: 64px; object-fit: contain; }
+  .thumbnails .page-gap { flex-shrink: 0; width: 65px; margin: 0; padding: 4px; border-block: 0; border-inline: 1px dashed var(--muted); align-self: center; font-size: 11px; }
   .thumbnails .thumbnail span { font-size: 10px; margin-top: 3px; }
   .sheet-info { padding: 12px; font-size: 12px; }
   .sheet-info > span { display: none; }

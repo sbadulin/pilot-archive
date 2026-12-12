@@ -2,6 +2,7 @@
 // Loaded on demand in the admin build only; the public site never downloads it.
 import {openPdf} from "./pdf";
 import {printedPages} from "./readerLayout";
+import {issueKey, missingPages} from "./missingPages";
 import {loadRecognizedSheets, loadSubmissionPdf, recognizeSubmissionSheet, type Submission} from "./ingestionClient";
 import {publishSearchIndex} from "./authorsPublish";
 import {isSpecial, issueShortLabel} from "./metadata";
@@ -35,6 +36,7 @@ export async function recognizeIssue(
     const printed = printedPages(
       pdf.numPages,
       areas.flatMap((area, index) => (area > typical * 1.3 ? [index + 1] : [])),
+      missingPages(issueKey(item)),
     );
     let pending = Array.from({length: pdf.numPages}, (_, index) => index + 1).filter(
       (sheet) => !recognized.has(sheet),
