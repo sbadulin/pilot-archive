@@ -23,7 +23,8 @@ function withinOneEdit(a: string, b: string) {
 const wordMatches = (query: string, word: string) =>
   word.startsWith(query) || (query.length >= 5 && withinOneEdit(query, word.slice(0, Math.max(query.length, word.length))));
 
-// normalizeName folds B, H, T into Cyrillic only as capitals, so «bad» and «BAD» got different keys.
+// normalizeName used to fold B, H, T into Cyrillic only as capitals, so «bad» and «BAD» got
+// different keys. It folds both now; this keeps keys in indexes built before that working.
 // Stored keys can't change (D1 credits and the published index use them); fold the rest when comparing.
 const LOWER_LOOKALIKES: Record<string, string> = { b: 'в', h: 'н', t: 'т' };
 export const foldCase = (key: string) => key.replace(/[bht]/g, (ch) => LOWER_LOOKALIKES[ch]);

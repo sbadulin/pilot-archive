@@ -26,9 +26,15 @@ const paragraphs = (text: string) =>
 // Склейка: Claude иногда отдаёт колонку пейджера одним материалом — абзацы с маркерами «■»/«●»,
 // с номерами «84.» или просто подряд. Объявления редакции («СУПЕР-КОНКУРС!!!», правила купона)
 // тоже бывают длинными и с абзацами, но у них есть заголовок и нет сквозной нумерации.
+// A section heading over a column of messages («Поздравляем», «Ищем», «Сообщаем» in 2005):
+// each paragraph under it is a message, signed at its end without a full stop.
+const SECTION = /^\s*(?:поздравля(?:ем|ю)|ищ(?:ем|у)|сообща(?:ем|ю)|меня(?:ем|ю)|разное|знакомства)\s*[!.:]?\s*$/iu;
+const isSection = (article: PagerArticle) => SECTION.test(article.title ?? '');
+
 export function isGlued(article: PagerArticle): boolean {
   const text = article.text ?? '';
   const parts = paragraphs(text);
+  if (isSection(article)) return parts.length >= 2;
   const numbered = parts.filter(part => NUMBERED.test(part)).length;
   // Каждый абзац — с номером: несколько сообщений, даже короткие («15.»–«20.» в №32 (0201)).
   if (parts.length >= 3 && numbered === parts.length && (!article.title?.trim() || NUMBER_TITLE.test(article.title))) return true;
@@ -39,11 +45,11 @@ export function isGlued(article: PagerArticle): boolean {
   return true;
 }
 
-type Style = 'mark' | 'number' | 'plain';
-const styleOf = (parts: string[]): Style => {
+type Style = 'mark' | 'number' | 'plain' | 'section';
+const styleOf = (parts: string[], section = false): Style => {
   if (parts.filter(part => MARK.test(part)).length * 2 >= parts.length) return 'mark';
   if (parts.filter(part => NUMBERED.test(part)).length * 2 >= parts.length) return 'number';
-  return 'plain';
+  return section ? 'section' : 'plain';
 };
 
 // Начало нового сообщения или продолжение предыдущего (перенос в следующую колонку,
@@ -51,6 +57,8 @@ const styleOf = (parts: string[]): Style => {
 function startsMessage(part: string, previous: string | undefined, style: Style): boolean {
   if (style === 'mark') return MARK.test(part);
   if (style === 'number') return NUMBERED.test(part);
+  // «P.S. …» after a message is its tail, not a new one.
+  if (style === 'section') return !/^(?:P\.?\s*S|П\.?\s*С)\b/iu.test(part) && !/^[\p{Ll}…,;:–—-]/u.test(part);
   if (/^[\p{Ll}…,;:–—-]/u.test(part)) return false;
   return !previous || /[.!?…)»"'”]\s*$/u.test(previous);
 }
@@ -83,7 +91,7 @@ export function splitArticles(articles: PagerArticle[]): PagerPiece[] {
       return;
     }
     const parts = paragraphs(text);
-    const style = styleOf(parts);
+    const style = styleOf(parts, isSection(article));
     let own = 0;
     parts.forEach((part, i) => {
       const last = pieces[pieces.length - 1];
@@ -94,7 +102,8 @@ export function splitArticles(articles: PagerArticle[]): PagerPiece[] {
       }
       const number = NUMBERED.exec(part);
       const body = part.replace(MARK, '').replace(style === 'number' ? NUMBERED : /^$/u, '');
-      pieces.push({ article: index, seq: style === 'number' && number ? Number(number[1]) : null, title: own === 0 ? title : null, text: body, byline: null });
+      // A section heading is not the title of its first message.
+      pieces.push({ article: index, seq: style === 'number' && number ? Number(number[1]) : null, title: own === 0 && style !== 'section' ? title : null, text: body, byline: null });
       own += 1;
     });
     // Подпись материала относится к его последнему сообщению.

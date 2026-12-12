@@ -133,6 +133,8 @@ export function classifyNick(from: string): NickClass {
   const whole = from.replace(/\([^)]*\)/g, ' ').trim();
   if (/^\S+(?:,\s*\S+)*\s+(?:и|&|and)\s+\S+$/iu.test(whole)) return 'group';
   if (from.split(',').length > 2 && from.split(',').slice(0, 2).every(part => isFirstName(nickCore(part)))) return 'group';
+  // «DJ VIT», «DJ Лера»: a DJ name is a nick, whatever follows. A lone «DJ» is not.
+  if (/^dj$/i.test(words[0]) && words.length > 1 && !words.some((word) => /^(?:&|и|and)$/iu.test(word))) return 'unique';
   // «Твоя …», «Девушка с характером», «Подруга Саша»: описание, а не ник.
   if (isGeneric(words[0])) return 'generic';
   if (words.length > 3) return 'generic';

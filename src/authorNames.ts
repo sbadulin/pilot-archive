@@ -1,16 +1,17 @@
 // Author names found in bylines, shared by the recognition script and the site search.
 
 // Latin letters that look like Cyrillic ones; scans and models mix them freely («K.O.T.T.»).
+// The key folds case first, so a letter maps the same way in «DJ VIT» and «DJ Vit»: b, h and t
+// stand for their capitals В, Н and Т, though in lower case they do not look like в, н, т.
 const LOOKALIKES: Record<string, string> = {
-  A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х', Y: 'У',
-  a: 'а', c: 'с', e: 'е', k: 'к', m: 'м', o: 'о', p: 'р', x: 'х', y: 'у', '@': 'а',
+  a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у', '@': 'а',
 };
 
 // Search key: one key for every spelling a reader would consider the same name.
 export function normalizeName(name: string): string {
   return name
-    .replace(/[ABCEHKMOPTXYacekmopxy@]/g, (ch) => LOOKALIKES[ch])
     .toLowerCase()
+    .replace(/[abcehkmoptxy@]/g, (ch) => LOOKALIKES[ch])
     .replace(/ё/g, 'е')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();

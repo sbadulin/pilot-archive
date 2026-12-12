@@ -87,3 +87,7 @@ test('duplicate names within one material are dropped', () => {
   }, context);
   assert.equal(credits.length, 1);
 });
+
+test('a nick in capitals and in lower case gets one key', () => {
+  for (const [a, b] of [['DJ VIT', 'DJ Vit'], ['DJ SASH', 'DJ Sash'], ['BonBon', 'Bonbon'], ['STEPS', 'Steps']]) assert.equal(normalizeName(a), normalizeName(b), a);
+});
