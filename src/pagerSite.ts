@@ -32,9 +32,10 @@ export type SiteProfile = { key: string; name: string; spellings: string[]; mess
 // dates: issue key («2000-01-0066») → its date. spreads: issue key → its sheets scanned as two-page
 // spreads (as the reader detects them), so a link can name the printed page and not the sheet.
 // featured: profile names shown as search examples (scripts/pager-site.mjs picks them).
+// addressees: nicks that look like «Имя Фамилия» but are open to search (NickRules.addressees).
 // authors: a nick of someone from the newspaper (normalized) → their name in the authors index, so the
 // nick links to the author card when it is not a pager profile itself (NickRules.authors).
-export type PagerSite = { version: 1; dates: Record<string, string>; spreads?: Record<string, number[]>; featured?: string[]; authors?: Record<string, string>; messages: SiteMessage[]; profiles: SiteProfile[] };
+export type PagerSite = { version: 1; dates: Record<string, string>; spreads?: Record<string, number[]>; featured?: string[]; authors?: Record<string, string>; addressees?: string[]; messages: SiteMessage[]; profiles: SiteProfile[] };
 
 // «2000-01-0066-p12-3» → the issue «2000-01-0066» and the sheet 12.
 export function messageWhere(id: string): { issue: string; sheet: number } {
@@ -180,6 +181,7 @@ export function buildPagerSite(all: PublicPagerMessage[], rules: NickRules, auth
       dates,
       ...spreadsOf(dates, options.spreads),
       ...(rules.authors ? { authors: Object.fromEntries(Object.entries(rules.authors).map(([nick, author]) => [normalizeName(nick), author])) } : {}),
+      ...(rules.addressees?.length ? { addressees: rules.addressees } : {}),
       messages,
       profiles,
     },

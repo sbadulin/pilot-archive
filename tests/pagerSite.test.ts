@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { foldCase } from '../src/authorSearch.ts';
+import { normalizeName } from '../src/authorNames.ts';
 import { buildPagerSite, messageWhere, type PublicPagerMessage } from '../src/pagerSite.ts';
 import { pagerPath, pagerRouteOf, readableUrl } from '../src/pagerRoute.ts';
 import { withAdjectives } from '../src/pagerNicks.ts';
@@ -401,4 +403,11 @@ test('the date filter keeps months between its bounds; an empty bound is open', 
   assert.deepEqual(months(inRange(model.messages, '2000-03', '')), ['2000-03', '2000-04']);
   assert.deepEqual(months(inRange(model.messages, '', '2000-01')), ['2000-01']);
   assert.equal(inRange(model.messages, '', ''), model.messages);
+});
+
+test('an addressee shaped like «Имя Фамилия» is searchable only when listed as a nick', () => {
+  const open = new Set([foldCase(normalizeName('Че Бурек'))]);
+  assert.ok(isSearchableAddressee('Че Бурек', open));
+  assert.ok(!isSearchableAddressee('Че Бурек'));
+  assert.ok(!isSearchableAddressee('Данил Червинский', open));
 });

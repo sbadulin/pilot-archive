@@ -22,6 +22,7 @@ export type PagerModel = {
   names: string[]; // every profile name and spelling, for cutting longer nicks out of texts
   featured: string[]; // search examples that have a profile
   authors: Map<string, string>; // folded nick of someone from the newspaper → their author card name
+  open: Set<string>; // folded keys of addressees that look like «Имя Фамилия» but are nicks
 };
 
 export function preparePager(site: PagerSite): PagerModel {
@@ -44,7 +45,8 @@ export function preparePager(site: PagerSite): PagerModel {
     }
   }
   const authors = new Map(Object.entries(site.authors ?? {}).map(([nick, author]) => [foldCase(nick), author]));
-  const model: PagerModel = { messages, profiles, own: new Map(), byName, names: [], featured: [], authors };
+  const open = new Set((site.addressees ?? []).map((name) => foldCase(normalizeName(name))));
+  const model: PagerModel = { messages, profiles, own: new Map(), byName, names: [], featured: [], authors, open };
   // Which addressees are profiles, worked out once: mentions, dialogs and links all need it.
   // A profile with listed mentions is the addressee only there: other «Натуська» are other girls.
   const listed = (key: string | null, id: string) => {
@@ -237,9 +239,11 @@ export function excerptFor(model: PagerModel, message: FeedMessage, key: string)
 
 // --- Search ---
 
-// «Имя Фамилия» at the start of an addressee: a real person, never searchable.
+// «Имя Фамилия» at the start of an addressee: a real person, never searchable, unless the curator
+// listed it as a nick (NickRules.addressees: «Че Бурек», «Князь Тишины»).
 const REAL_NAME = /^[А-ЯЁ][а-яё]+\s+[А-ЯЁ][а-яё]+(?:\s|$)/u;
-export const isSearchableAddressee = (name: string) => !REAL_NAME.test(name.trim()) && classifyNick(name) !== 'realName';
+export const isSearchableAddressee = (name: string, open: Set<string> = new Set()) =>
+  open.has(foldCase(normalizeName(name))) || (!REAL_NAME.test(name.trim()) && classifyNick(name) !== 'realName');
 
 export type PagerHit =
   | { kind: 'author'; key: string; name: string; count: number; keys: string[] }
@@ -257,7 +261,7 @@ export function pagerSearchIndex(model: PagerModel): PagerHit[] {
   for (const message of model.messages) {
     const seen = new Set<string>();
     message.to.forEach((name, i) => {
-      if (message.toKeys[i] || seen.has(name) || !isSearchableAddressee(name)) return;
+      if (message.toKeys[i] || seen.has(name) || !isSearchableAddressee(name, model.open)) return;
       seen.add(name);
       const key = normalizeName(name);
       if (!key) return;
