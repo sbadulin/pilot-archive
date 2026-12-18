@@ -510,6 +510,10 @@ function Reader({
   // and it has no address of its own. Opens as a strip, to check every page in one go.
   submission?: string;
 }) {
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  // The page count of a submission is what its sender declared; the curator must see every page
+  // the file really has, or an undeclared one would go to the site unseen.
+  const pageCount = submission && pdf ? pdf.numPages : issue.pages;
   const initialSheet = Math.max(1, Math.min(issue.pages, initialPage));
   const [page, setPage] = useState(initialSheet);
   const [zoom, setZoom] = useState(100);
@@ -519,7 +523,6 @@ function Reader({
     submission ? "continuous" : "sheet",
   );
   const [largePages, setLargePages] = useState<number[]>([]);
-  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   // Thumbnails wait for the open sheet, so the linked page comes first.
   const [sheetShown, setSheetShown] = useState(false);
   const thumbnails = useRef<HTMLElement>(null);
@@ -532,12 +535,12 @@ function Reader({
   // Printed pages the scan lacks: the numbering jumps over them and the reader names the gap.
   const missing = useMemo(() => missingPages(issueKey(issue)), [issue]);
   const numbering = useMemo(
-    () => printedPages(issue.pages, largePages, missing),
-    [issue.pages, largePages, missing],
+    () => printedPages(pageCount, largePages, missing),
+    [pageCount, largePages, missing],
   );
   const goPage = useCallback(
     (next: number) => {
-      const target = Math.max(1, Math.min(issue.pages, next));
+      const target = Math.max(1, Math.min(pageCount, next));
       setPage(target);
       setRotation(0);
       if (!submission)
@@ -555,9 +558,9 @@ function Reader({
           }),
         );
     },
-    [issue, submission, viewMode, numbering],
+    [issue, pageCount, submission, viewMode, numbering],
   );
-  const spreadGroups = groupSpreads(issue.pages, largePages, missing);
+  const spreadGroups = groupSpreads(pageCount, largePages, missing);
   const pageCaption = (sheet: number) =>
     `${largePages.includes(sheet) ? "Страницы" : "Страница"} ${numbering.label(sheet)}`;
   useEffect(() => {
@@ -700,7 +703,7 @@ function Reader({
           <button
             className="tool-button"
             aria-label="Следующая страница"
-            disabled={page === issue.pages}
+            disabled={page === pageCount}
             onClick={() => goPage(page + 1)}
           >
             <ChevronRight size={20} />
@@ -766,10 +769,16 @@ function Reader({
           </button>
         </div>
       </div>
+      {pageCount !== issue.pages && (
+        <p className="reader-warning" role="alert">
+          В заявке указано страниц: {issue.pages}, а в файле их {pageCount}. Проверьте файл перед
+          одобрением.
+        </p>
+      )}
       <div className="reader-body">
         {showPages && (
           <nav className="thumbnails" aria-label="Страницы выпуска" ref={thumbnails}>
-            {Array.from({length: issue.pages}, (_, i) => i + 1).map((n) => (
+            {Array.from({length: pageCount}, (_, i) => i + 1).map((n) => (
               <Fragment key={n}>
               {numbering.gapBefore(n).length > 0 && (
                 <p className="page-gap">
@@ -821,7 +830,7 @@ function Reader({
           )}
           {viewMode === "continuous" && (
             <div className="continuous-pages">
-              {Array.from({length: issue.pages}, (_, index) => index + 1).map(
+              {Array.from({length: pageCount}, (_, index) => index + 1).map(
                 (number) => (
                   <figure
                     ref={(node) => {
@@ -893,7 +902,7 @@ function Reader({
       </div>
       <footer className="reader-footer">
         <span>
-          {issue.pages} страниц в PDF.
+          {pageCount} страниц в PDF.
           {missing.length > 0 &&
             ` ${missing.length > 1 ? "Страниц" : "Страницы"} ${missingLabel(missing)} в скане нет: этот экземпляр неполный.`}
         </span>

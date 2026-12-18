@@ -354,6 +354,7 @@ body:has(.reader-overlay) { overflow: hidden; }
 .render-status { position: absolute; top: 14px; left: 14px; background: var(--ink); color: white; padding: 8px 12px; font-size: 13px; z-index: 1; }
 .scan-fallback { max-width: none; height: auto; box-shadow: 0 3px 11px #0002; }
 .reader-note { font-size: 13px; text-align: center; padding: 15px 25px; }
+.reader-warning { margin: 0; padding: 12px 24px; background: var(--ink); color: white; font-size: 15px; font-weight: 700; text-align: center; }
 .reader-footer { display: flex; justify-content: space-between; padding: 10px 24px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); gap: 20px; }
 .shortcut { margin-left: 15px; }
 /* Keyboard and wheel hints mean nothing on a touch screen (a pinch zooms there). */
