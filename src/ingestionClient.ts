@@ -60,8 +60,9 @@ export function submissionToIssue(item: Submission): Issue {
   return { id: item.id, year: item.year, slug: `submission-${item.id}`, number: item.number, serial: item.serial, date: item.date, dateLabel: item.dateLabel, pages: item.pages, filename: item.filename, source: 'submission' };
 }
 
+export const submissionFileUrl = (id: string) => apiUrl(`/api/admin/submissions/${id}/file`);
 export async function loadSubmissionPdf(id: string) {
-  const response = await fetch(apiUrl(`/api/admin/submissions/${id}/file`), { credentials: 'include' });
+  const response = await fetch(submissionFileUrl(id), { credentials: 'include' });
   if (!response.ok) { const payload = await response.json().catch(() => ({})); throw new Error(payload.error ?? `Ошибка загрузки PDF: ${response.status}`); }
   return response.arrayBuffer();
 }

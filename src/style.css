@@ -321,6 +321,8 @@ button, a { transition: background-color .15s, color .15s, border-color .15s; }
 .completion p { line-height: 1.7; margin-bottom: 18px; }
 .completion .button-row { margin-top: 28px; }
 .reader { height: 100dvh; display: flex; flex-direction: column; background: var(--paper); overflow: hidden; }
+.reader-overlay { position: fixed; inset: 0; z-index: 100; outline: none; }
+body:has(.reader-overlay) { overflow: hidden; }
 .reader-header { min-height: 76px; display: flex; align-items: center; justify-content: space-between; padding: 12px 28px; gap: 24px; border-bottom: 1px solid var(--ink); }
 .reader-title { display: flex; gap: 20px; align-items: baseline; }
 .reader-title b { font-family: 'Roboto Condensed', sans-serif; font-size: 26px; }
