@@ -13,6 +13,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import {createPortal} from "react-dom";
 import type {PDFDocumentProxy} from "pdfjs-dist";
 import {
   ArrowLeft,
@@ -66,6 +67,7 @@ import {
 import {
   approveSubmission,
   loadSubmissionPdf,
+  submissionFileUrl,
   loadSubmissionQueue,
   rejectSubmission,
   sendSubmission,
@@ -499,21 +501,28 @@ function Reader({
   issue,
   onBack,
   initialPage = 1,
+  submission,
 }: {
   issue: Issue;
   onBack: () => void;
   initialPage?: number;
+  // A submission not yet in the archive (the curator's preview): its file is behind the login,
+  // and it has no address of its own. Opens as a strip, to check every page in one go.
+  submission?: string;
 }) {
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  // The page count of a submission is what its sender declared; the curator must see every page
+  // the file really has, or an undeclared one would go to the site unseen.
+  const pageCount = submission && pdf ? pdf.numPages : issue.pages;
   const initialSheet = Math.max(1, Math.min(issue.pages, initialPage));
   const [page, setPage] = useState(initialSheet);
   const [zoom, setZoom] = useState(100);
   const [rotation, setRotation] = useState(0);
   const [showPages, setShowPages] = useState(true);
   const [viewMode, setViewMode] = useState<"sheet" | "continuous" | "spreads">(
-    "sheet",
+    submission ? "continuous" : "sheet",
   );
   const [largePages, setLargePages] = useState<number[]>([]);
-  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   // Thumbnails wait for the open sheet, so the linked page comes first.
   const [sheetShown, setSheetShown] = useState(false);
   const thumbnails = useRef<HTMLElement>(null);
@@ -526,19 +535,20 @@ function Reader({
   // Printed pages the scan lacks: the numbering jumps over them and the reader names the gap.
   const missing = useMemo(() => missingPages(issueKey(issue)), [issue]);
   const numbering = useMemo(
-    () => printedPages(issue.pages, largePages, missing),
-    [issue.pages, largePages, missing],
+    () => printedPages(pageCount, largePages, missing),
+    [pageCount, largePages, missing],
   );
   const goPage = useCallback(
     (next: number) => {
-      const target = Math.max(1, Math.min(issue.pages, next));
+      const target = Math.max(1, Math.min(pageCount, next));
       setPage(target);
       setRotation(0);
-      window.history.replaceState(
-        null,
-        "",
-        `${issueRoute(issue)}-p${numbering.first(target)}`,
-      );
+      if (!submission)
+        window.history.replaceState(
+          null,
+          "",
+          `${issueRoute(issue)}-p${numbering.first(target)}`,
+        );
       if (viewMode === "sheet") viewport.current?.scrollTo(0, 0);
       else
         requestAnimationFrame(() =>
@@ -548,15 +558,15 @@ function Reader({
           }),
         );
     },
-    [issue, viewMode, numbering],
+    [issue, pageCount, submission, viewMode, numbering],
   );
-  const spreadGroups = groupSpreads(issue.pages, largePages, missing);
+  const spreadGroups = groupSpreads(pageCount, largePages, missing);
   const pageCaption = (sheet: number) =>
     `${largePages.includes(sheet) ? "Страницы" : "Страница"} ${numbering.label(sheet)}`;
   useEffect(() => {
     let disposed = false;
     let document: PDFDocumentProxy | undefined;
-    void openPdf(issuePdfUrl(issue))
+    void (submission ? loadSubmissionPdf(submission).then(openPdf) : openPdf(issuePdfUrl(issue)))
       .then(async (result) => {
         document = result;
         if (disposed) void result.destroy();
@@ -639,7 +649,7 @@ function Reader({
       <header className="reader-header">
         <button className="text-button" onClick={onBack}>
           <ArrowLeft size={19} />
-          <span>К выпускам</span>
+          <span>{submission ? "К очереди" : "К выпускам"}</span>
         </button>
         <div className="reader-title">
           <b>
@@ -650,7 +660,7 @@ function Reader({
         </div>
         <a
           className="text-button download"
-          href={issuePdfUrl(issue)}
+          href={submission ? submissionFileUrl(submission) : issuePdfUrl(issue)}
           download={issue.filename}
         >
           <Download size={18} />
@@ -693,7 +703,7 @@ function Reader({
           <button
             className="tool-button"
             aria-label="Следующая страница"
-            disabled={page === issue.pages}
+            disabled={page === pageCount}
             onClick={() => goPage(page + 1)}
           >
             <ChevronRight size={20} />
@@ -759,10 +769,16 @@ function Reader({
           </button>
         </div>
       </div>
+      {pageCount !== issue.pages && (
+        <p className="reader-warning" role="alert">
+          В заявке указано страниц: {issue.pages}, а в файле их {pageCount}. Проверьте файл перед
+          одобрением.
+        </p>
+      )}
       <div className="reader-body">
         {showPages && (
           <nav className="thumbnails" aria-label="Страницы выпуска" ref={thumbnails}>
-            {Array.from({length: issue.pages}, (_, i) => i + 1).map((n) => (
+            {Array.from({length: pageCount}, (_, i) => i + 1).map((n) => (
               <Fragment key={n}>
               {numbering.gapBefore(n).length > 0 && (
                 <p className="page-gap">
@@ -814,7 +830,7 @@ function Reader({
           )}
           {viewMode === "continuous" && (
             <div className="continuous-pages">
-              {Array.from({length: issue.pages}, (_, index) => index + 1).map(
+              {Array.from({length: pageCount}, (_, index) => index + 1).map(
                 (number) => (
                   <figure
                     ref={(node) => {
@@ -886,7 +902,7 @@ function Reader({
       </div>
       <footer className="reader-footer">
         <span>
-          {issue.pages} страниц в PDF.
+          {pageCount} страниц в PDF.
           {missing.length > 0 &&
             ` ${missing.length > 1 ? "Страниц" : "Страницы"} ${missingLabel(missing)} в скане нет: этот экземпляр неполный.`}
         </span>
@@ -899,6 +915,8 @@ function Reader({
     </main>
   );
 }
+
+const focusOnOpen = (node: HTMLElement | null) => node?.focus();
 
 function Upload({onBack}: {onBack: () => void}) {
   const [step, setStep] = useState(1);
@@ -928,14 +946,7 @@ function Upload({onBack}: {onBack: () => void}) {
   const [recognitionQueue, setRecognitionQueue] = useState<Submission[]>([]);
   const [recognizing, setRecognizing] = useState<Submission | null>(null);
   const [recognitionLog, setRecognitionLog] = useState<string[]>([]);
-  const [preview, setPreview] = useState<{
-    item: Submission;
-    pdf: PDFDocumentProxy;
-    thumbnails: string[];
-  } | null>(null);
-  const [previewPage, setPreviewPage] = useState(1);
-  const [previewBusy, setPreviewBusy] = useState(false);
-  const [previewError, setPreviewError] = useState("");
+  const [preview, setPreview] = useState<Submission | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const run = useRef(0);
   useEffect(
@@ -1101,37 +1112,7 @@ function Upload({onBack}: {onBack: () => void}) {
   useEffect(() => {
     if (isCurator) refreshQueue();
   }, [isCurator]);
-  const openPreview = async (item: Submission) => {
-    setPreviewBusy(true);
-    setPreviewError("");
-    setPreview(null);
-    try {
-      const pdf = await openPdf(await loadSubmissionPdf(item.id));
-      const thumbnails: string[] = [];
-      for (let n = 1; n <= pdf.numPages; n++) {
-        const sheet = await pdf.getPage(n);
-        const base = sheet.getViewport({scale: 1});
-        const viewport = sheet.getViewport({scale: 180 / base.width});
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        await sheet.render({canvas, viewport}).promise;
-        thumbnails.push(canvas.toDataURL("image/jpeg", 0.8));
-        canvas.width = 0;
-        canvas.height = 0;
-      }
-      setPreview({item, pdf, thumbnails});
-      setPreviewPage(1);
-    } catch (error) {
-      setPreviewError((error as Error).message);
-    } finally {
-      setPreviewBusy(false);
-    }
-  };
-  const closePreview = () => {
-    void preview?.pdf.destroy();
-    setPreview(null);
-  };
+  const closePreview = useCallback(() => setPreview(null), []);
   const enqueueRecognition = (item: Submission) =>
     setRecognitionQueue((jobs) =>
       jobs.some((job) => job.id === item.id) || recognizing?.id === item.id ? jobs : [...jobs, item],
@@ -1235,81 +1216,25 @@ function Upload({onBack}: {onBack: () => void}) {
           Очередь не загрузилась: {queueError}
         </p>
       )}
-      {preview && (
-        <section
-          className="review-step submission-preview"
-          aria-labelledby="submission-preview-title"
-        >
-          <div className="review-topline">
-            <div>
-              <span className="black-label">Предпросмотр заявки</span>
-              <h2 id="submission-preview-title">
-                {issueLabel(preview.item)} ·{" "}
-                {preview.item.year}
-              </h2>
-              <p>{preview.item.filename}</p>
-            </div>
-            <button
-              className="text-button"
-              type="button"
-              onClick={closePreview}
-            >
-              Закрыть
-            </button>
-          </div>
-          <div className="review-workspace">
-            <nav
-              className="review-thumbnails"
-              aria-label="Страницы PDF заявки"
-            >
-              {preview.thumbnails.map((src, index) => (
-                <button
-                  key={index}
-                  className={`thumbnail ${previewPage === index + 1 ? "selected" : ""}`}
-                  onClick={() => setPreviewPage(index + 1)}
-                  aria-label={`Открыть страницу ${index + 1}`}
-                >
-                  <img src={src} alt="" />
-                  <span>{index + 1}</span>
-                </button>
-              ))}
-            </nav>
-            <div className="review-canvas">
-              <PdfCanvas pdf={preview.pdf} page={previewPage} width={700} />
-            </div>
-          </div>
-          <div className="review-pagination">
-            <button
-              className="outline-button"
-              disabled={previewPage <= 1}
-              onClick={() => setPreviewPage((v) => v - 1)}
-            >
-              Предыдущий
-            </button>
-            <span>
-              Страница {previewPage} из {preview.pdf.numPages}
-            </span>
-            <button
-              className="outline-button"
-              disabled={previewPage >= preview.pdf.numPages}
-              onClick={() => setPreviewPage((v) => v + 1)}
-            >
-              Следующий
-            </button>
-          </div>
-        </section>
-      )}
-      {previewBusy && (
-        <div className="loading-message" role="status">
-          <span className="loading-dot" />
-          Готовим предпросмотр…
-        </div>
-      )}
-      {previewError && (
-        <div className="form-error" role="alert">
-          {previewError}
-        </div>
-      )}
+      {/* Over the page, not instead of it: the queue and background recognition keep running. */}
+      {preview &&
+        createPortal(
+          <div
+            className="reader-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Предпросмотр заявки"
+            tabIndex={-1}
+            ref={focusOnOpen}
+          >
+            <Reader
+              issue={{...preview, slug: ""}}
+              submission={preview.id}
+              onBack={closePreview}
+            />
+          </div>,
+          document.body,
+        )}
       {queue && (
         <section className="submission-queue" aria-labelledby="queue-title">
           <span className="black-label">Только для кураторов</span>
@@ -1373,7 +1298,7 @@ function Upload({onBack}: {onBack: () => void}) {
                     <button
                       className="outline-button"
                       type="button"
-                      onClick={() => void openPreview(item)}
+                      onClick={() => setPreview(item)}
                     >
                       Предпросмотр
                     </button>
