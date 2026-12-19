@@ -24,6 +24,8 @@ export const people: Person[] = [
   {first: "Леонид", surname: "Шевченко", card: "материалы"},
   {first: "Евгения", surname: "Белоусова", card: "материалы"},
   {first: "Захар", surname: "Веселов", card: "рисунки и материалы"},
+  {first: "Анна", surname: "Кондратенко", card: "рисунки"},
+  {first: "Алексей", surname: "Меринов", card: "карикатуры"},
   {first: "Владимир", surname: "Ерошенко"},
   {first: "Дарья", surname: "Демешко"},
 ];

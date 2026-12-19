@@ -70,3 +70,12 @@ test('public submissions never grant curator privileges; bans override roles', (
   assert.equal(roleForEmail('blocked@example.com', env), null);
   assert.equal(roleForEmail(null, env), null);
 });
+
+test('a wide first sheet is the outer spread: the front page and the last one', () => {
+  // № 20 (0041), 1999: 14 sheets, sheet 1 carries pages 1 and 16, sheet 8 the centre spread 8–9.
+  const layout = printedPages(14, [1, 8]);
+  assert.equal(layout.total, 16);
+  assert.deepEqual([1, 2, 8, 9, 14].map(layout.label), ['1, 16', '2', '8–9', '10', '15']);
+  assert.deepEqual([1, 2, 9, 10, 15, 16].map(layout.sheetFor), [1, 2, 8, 9, 14, 1]);
+  assert.deepEqual(layout.gapBefore(2), []);
+});
