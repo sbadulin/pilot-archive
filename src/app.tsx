@@ -37,6 +37,7 @@ import {issueKey, missingLabel, missingPages} from "./missingPages";
 import {Checkbox} from "./checkbox";
 import {AuthorSearch} from "./authorSearchView";
 import {authorHref, linkedAuthor, showAuthorInAddress} from "./authorLink";
+import {people} from "./people";
 import {AdultBadge} from "./ageGate";
 import {openPdf} from "./pdf";
 import {go, onRoute, routeLinks} from "./navigation";
@@ -2138,75 +2139,20 @@ export default function Home() {
               </p>
             </div>
             <div className="creator-list">
-              <article>
-                <strong>Олеся <i className="surname">Луконина</i></strong>
-              </article>
-              <article>
-                <strong>Константин <i className="surname">Луконин</i></strong>
-              </article>
-              <article>
-                <strong>Павел <i className="surname">Трутнев</i></strong>
-              </article>
-              <article>
-                <strong>Александр <i className="surname">Бочкарев</i></strong>
-              </article>
-              <article>
-                <strong>Вадим <i className="surname">Горуленко</i></strong>
-              </article>
-              <article>
-                <strong>Ульяна <i className="surname">Крикливая</i></strong>
-              </article>
-              <article>
-                <strong>Алексей <i className="surname">Ларин</i></strong>
-              </article>
-              <article>
-                <strong>Светлана <i className="surname">Безрукова</i></strong>
-              </article>
-              <article>
-                <strong>Наталья <i className="surname">Останина</i></strong>
-              </article>
-              <article>
-                <strong>Ольга <i className="surname">Харламова</i></strong>
-              </article>
-              <article>
-                <strong>Анна <i className="surname">Сидорова</i></strong>
-              </article>
-              <article>
-                <strong>Сергей <i className="surname">Долженко</i></strong>
-              </article>
-              <article>
-                <strong>Сергей <i className="surname">Бадулин</i></strong>
-              </article>
-              <article>
-                <strong>Марина <i className="surname">Бабич</i></strong>
-              </article>
-              <article>
-                <strong>Кирилл <i className="surname">Маковеев</i></strong>
-              </article>
-              <article>
-                <strong>Александр <i className="surname">Утюпин</i></strong>
-              </article>
-              <article>
-                <strong>Ирина <i className="surname">Луконина</i></strong>
-              </article>
-              <article>
-                <strong>Леонид <i className="surname">Шевченко</i></strong>
-              </article>
-              <article>
-                <strong>Евгения <i className="surname">Белоусова</i></strong>
-              </article>
-              <article>
-                <a className="creator-link" href={authorHref("Захар Веселов")} onClick={(event) => openAuthor(event, "Захар Веселов")}>
-                  <strong>Захар <i className="surname">Веселов</i></strong>
-                  <span>рисунки и материалы</span>
-                </a>
-              </article>
-              <article>
-                <strong>Владимир <i className="surname">Ерошенко</i></strong>
-              </article>
-              <article>
-                <strong>Дарья <i className="surname">Демешко</i></strong>
-              </article>
+              {people.map(({first, surname, card}) => {
+                const name = `${first} ${surname}`;
+                const label = <strong>{first} <i className="surname">{surname}</i></strong>;
+                return (
+                  <article key={name}>
+                    {card ? (
+                      <a className="creator-link" href={authorHref(name)} onClick={(event) => openAuthor(event, name)}>
+                        {label}
+                        <span>{card}</span>
+                      </a>
+                    ) : label}
+                  </article>
+                );
+              })}
             </div>
           </section>
         </main>
