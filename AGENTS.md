@@ -54,6 +54,7 @@ npm run test:browser  # Playwright
 Разметка лежит в кэше, в `graphics/<id>.json` и `graphics/crops/`, в репозиторий не входит. Решения редактора записаны в `scripts/graphics-artists.json`: `include`, `exclude`, `reprints`, `titles`.
 
 ```sh
+node scripts/graphics-mark.mjs <id>…   # разметка новых выпусков, около $0.03 за полосу
 npm run graphics:site                # миниатюры из публичных PDF
 npm run graphics:publish -- --apply  # с переменными AWS из раздела выше
 ```
