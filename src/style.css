@@ -463,7 +463,7 @@ body:has(.reader-overlay) { overflow: hidden; }
   .issue-meta time { font-size: 13px; grid-column: span 2; }
   .issue-format { grid-column: span 2; }
   .cover-read { display: none; }
-  .about-section { grid-template-columns: 1fr; gap: 22px; padding-block: 28px; }
+  .about-section, .about-section:not(:has(aside)) { grid-template-columns: 1fr; gap: 22px; padding-block: 28px; }
   .creators-section { grid-template-columns: 1fr; gap: 24px; padding-block: 30px; }
   .creators-heading p { max-width: none; }
   .creator-source { grid-column: 1; margin-top: -8px; }
