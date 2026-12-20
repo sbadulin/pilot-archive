@@ -24,3 +24,11 @@ test('a link opens the author with that name, or the only match, never a guess a
   assert.equal(linkedEntry(names, 'Веселов')?.name, 'Захар ВЕСЕЛОВ', 'the only match');
   assert.equal(linkedEntry(names, 'Павел'), null, 'two Павел: the list to choose from');
 });
+
+test('a link by the plain name opens the name with the nick joined to it', () => {
+  const full = entry('Павел ТРУТНЕВ (ПТ)');
+  full.credits.push({ ...full.credits[0], page: 2 });
+  const names = [entry('Павел ТРУТНЕВ-КИНЕМАТОГРАФИЧЕСКИЙ'), full, entry('Анна СИДОРОВА (Neo)'), entry('Анна СИДОРОВАЯ')];
+  assert.equal(linkedEntry(names, 'Павел Трутнев')?.name, 'Павел ТРУТНЕВ (ПТ)', 'the fullest of several');
+  assert.equal(linkedEntry(names, 'Анна Сидорова')?.name, 'Анна СИДОРОВА (Neo)', 'whole words only');
+});

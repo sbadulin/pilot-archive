@@ -43,12 +43,18 @@ export function matchesQuery(query: string, keys: string[]): boolean {
 
 /**
  * The author a direct link names («?author=Захар+Веселов»): the entry with exactly that name among
- * its spellings, else the only one the search finds; several matches stay a list to choose from.
+ * its spellings, else the fullest one that continues it, else the only one the search finds;
+ * several matches stay a list to choose from.
  */
 export function linkedEntry(names: IndexName[], name: string): IndexName | null {
   const key = foldCase(normalizeName(name));
   const exact = names.find((entry) => (entry.keys ?? [entry.key]).some((spelling) => foldCase(spelling) === key));
   if (exact) return exact;
+  // «Анна Сидорова» is signed «Анна СИДОРОВА (Neo)» once her nick is joined to the name.
+  if (key.includes(' ')) {
+    const longer = names.filter((entry) => (entry.keys ?? [entry.key]).some((spelling) => foldCase(spelling).startsWith(`${key} `)));
+    if (longer.length) return longer.reduce((best, entry) => (entry.credits.length > best.credits.length ? entry : best));
+  }
   const found = searchNames(names, name, 2);
   return found.length === 1 ? found[0] : null;
 }
