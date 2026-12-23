@@ -277,6 +277,9 @@ for (const [issue, messages] of byIssue) {
             else if (Math.abs(found.score - best[0].found.score) <= 1e-6) best.push({ state, field, found });
           }
         }
+        // Под построчной рамкой tesseract порой читает один огрызок («к», «у», «за»): он одинаково
+        // хорошо ложится в десятки чужих сообщений. Если фразы перечислены в `text`, закрываются они.
+        if (best.length > 1 && item.text) best = [];
         if (best.length > 1) stats.ambiguous += 1;
         for (const { state, field, found } of best) {
           close(state, field, { start: state.tokens[field][found.first].start, end: state.tokens[field][found.last].end }, item, 'box');
@@ -284,7 +287,7 @@ for (const [issue, messages] of byIssue) {
         }
         // Под плашкой бывает подпись: те же слова закрываются в подписи и адресатах.
         const bare = queryFromWords(page.words, covered, 0).filter(token => token.covered);
-        for (const state of candidates) closeInSignature(state, bare, item, 'box');
+        if (!item.text) for (const state of candidates) closeInSignature(state, bare, item, 'box');
         if (best.length && best[0].found.matched < best[0].found.covered) {
           item.partial = `${best[0].found.matched}/${best[0].found.covered}`;
           item.closedIn = best.map(hit => hit.state);
