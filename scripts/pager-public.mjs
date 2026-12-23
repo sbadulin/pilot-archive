@@ -307,18 +307,19 @@ for (const [issue, messages] of byIssue) {
       // (телефон Виктоши в №32 (0201)): тогда явные слова ищутся по всей полосе.
       if (item.text) {
         // Каждая фраза отвечает за себя: незакрытая могла остаться открытой под другим написанием,
-        // поэтому сообщения под плашкой ждут проверки, даже если остальные фразы закрылись.
+        // поэтому вся полоса, где её искали, ждёт проверки, даже если остальные фразы закрылись.
+        // Совпадение в подписи засчитывается только у сообщений под плашкой.
         const missing = [];
         let closed = 0;
         for (const phrase of item.text) {
           let states = closeQuotes(near(item.sheet, box => inside(at, box)), item, 'box', [phrase]);
           if (!states.length) states = closeQuotes(sheetStates(item.sheet), item, 'box', [phrase]);
-          const signed = () => sheetStates(item.sheet).some(state => closeInSignature(state, queryFromPhrase(phrase), item, 'box'));
+          const signed = () => sheetStates(item.sheet).filter(state => inside(at, articleBox(item.sheet, state))).some(state => closeInSignature(state, queryFromPhrase(phrase), item, 'box'));
           if (states.length || signed()) closed += 1;
           else missing.push(phrase);
         }
         if (closed) located ||= closed;
-        if (missing.length) flag(item, 'text-not-found', { missing }, near(item.sheet, box => inside(at, box)));
+        if (missing.length) flag(item, 'text-not-found', { missing });
         else delete item.partial;
       }
       if (!located) {
