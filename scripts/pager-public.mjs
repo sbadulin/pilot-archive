@@ -290,10 +290,12 @@ for (const [issue, messages] of byIssue) {
           located += 1;
         }
         // Под плашкой бывает подпись: те же слова закрываются в подписи и адресатах.
-        // Слова из `text` закроет сама фраза: поодиночке «Ленина» из адреса задевает адресата «Лена».
-        const listed = new Set((item.text ?? []).flatMap(phrase => tokenize(phrase).map(token => token.norm)));
-        const bare = queryFromWords(page.words, covered, 0).filter(token => token.covered && !(item.text && (scrap(token) || listed.has(token.norm))));
-        if (bare.length) for (const state of candidates) closeInSignature(state, bare, item, 'box');
+        // Если всё прочитанное уже есть в `text`, это сделают сами фразы: иначе «Ленина» из адреса
+        // задевает адресата «Лена». Лишнее слово под плашкой ищется в подписях полным запросом.
+        const bare = queryFromWords(page.words, covered, 0).filter(token => token.covered);
+        const listed = (item.text ?? []).map(compact);
+        const known = token => scrap(token) || listed.some(phrase => phrase.includes(compact(token.norm)));
+        if (!item.text || !bare.every(known)) for (const state of candidates) closeInSignature(state, bare, item, 'box');
         if (best.length && best[0].found.matched < best[0].found.covered) {
           item.partial = `${best[0].found.matched}/${best[0].found.covered}`;
           item.closedIn = best.map(hit => hit.state);
