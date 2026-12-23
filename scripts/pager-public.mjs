@@ -279,15 +279,21 @@ for (const [issue, messages] of byIssue) {
         }
         // Под построчной рамкой tesseract порой читает один огрызок («к», «у», «за»): он одинаково
         // хорошо ложится в десятки чужих сообщений. Если фразы перечислены в `text`, закрываются они.
-        if (best.length > 1 && item.text) best = [];
+        // Слова длиннее и числа по-прежнему закрываются везде, где нашлись.
+        const scrap = token => token.norm.length < 3 && !/\p{N}/u.test(token.norm);
+        if (best.length > 1 && item.text) {
+          best = best.filter(({ state, field, found }) => !state.tokens[field].slice(found.first, found.last + 1).every(scrap));
+        }
         if (best.length > 1) stats.ambiguous += 1;
         for (const { state, field, found } of best) {
           close(state, field, { start: state.tokens[field][found.first].start, end: state.tokens[field][found.last].end }, item, 'box');
           located += 1;
         }
         // Под плашкой бывает подпись: те же слова закрываются в подписи и адресатах.
-        const bare = queryFromWords(page.words, covered, 0).filter(token => token.covered);
-        if (!item.text) for (const state of candidates) closeInSignature(state, bare, item, 'box');
+        // Слова из `text` закроет сама фраза: поодиночке «Ленина» из адреса задевает адресата «Лена».
+        const listed = new Set((item.text ?? []).flatMap(phrase => tokenize(phrase).map(token => token.norm)));
+        const bare = queryFromWords(page.words, covered, 0).filter(token => token.covered && !(item.text && (scrap(token) || listed.has(token.norm))));
+        if (bare.length) for (const state of candidates) closeInSignature(state, bare, item, 'box');
         if (best.length && best[0].found.matched < best[0].found.covered) {
           item.partial = `${best[0].found.matched}/${best[0].found.covered}`;
           item.closedIn = best.map(hit => hit.state);
@@ -300,6 +306,12 @@ for (const [issue, messages] of byIssue) {
       if (item.text) {
         let byText = closeQuotes(near(item.sheet, box => inside(at, box)), item, 'box', item.text);
         if (!byText.length) byText = closeQuotes(sheetStates(item.sheet), item, 'box', item.text);
+        // Перечисленная фраза, которой в тексте нет, могла остаться открытой под другим написанием. Среди
+        // фраз бывают варианты чтения одного места, поэтому держим сообщения, только если нет ни одной.
+        const present = phrase => sheetStates(item.sheet).some(state =>
+          [...FIELDS.map(field => state.tokens[field]), tokenize(state.message.from ?? '')].some(tokens => alignAll(queryFromPhrase(phrase), tokens).length));
+        const missing = item.text.filter(phrase => !present(phrase));
+        if (missing.length) flag(item, 'text-not-found', { missing }, missing.length === item.text.length ? near(item.sheet, box => inside(at, box)) : []);
         if (byText.length) {
           located ||= byText.length;
           delete item.partial;
@@ -434,6 +446,7 @@ await writeFile(
 );
 
 const problemText = {
+  'text-not-found': 'фраза из `text` не найдена в сообщениях полосы',
   'not-found': 'решение не найдено ни в сообщениях, ни в других материалах полосы',
   'fewer-in-text': 'фраза закрыта в тексте реже, чем встречается на полосе',
   'box-partial': 'под плашкой слова, найденные в тексте не все',
