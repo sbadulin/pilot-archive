@@ -306,18 +306,20 @@ for (const [issue, messages] of byIssue) {
       // Рамки материалов у Claude приблизительные, и сообщение под плашкой бывает в соседней рамке
       // (телефон Виктоши в №32 (0201)): тогда явные слова ищутся по всей полосе.
       if (item.text) {
-        let byText = closeQuotes(near(item.sheet, box => inside(at, box)), item, 'box', item.text);
-        if (!byText.length) byText = closeQuotes(sheetStates(item.sheet), item, 'box', item.text);
-        // Перечисленная фраза, которой в тексте нет, могла остаться открытой под другим написанием. Среди
-        // фраз бывают варианты чтения одного места, поэтому держим сообщения, только если нет ни одной.
-        const present = phrase => sheetStates(item.sheet).some(state =>
-          [...FIELDS.map(field => state.tokens[field]), tokenize(state.message.from ?? '')].some(tokens => alignAll(queryFromPhrase(phrase), tokens).length));
-        const missing = item.text.filter(phrase => !present(phrase));
-        if (missing.length) flag(item, 'text-not-found', { missing }, missing.length === item.text.length ? near(item.sheet, box => inside(at, box)) : []);
-        if (byText.length) {
-          located ||= byText.length;
-          delete item.partial;
+        // Каждая фраза отвечает за себя: незакрытая могла остаться открытой под другим написанием,
+        // поэтому сообщения под плашкой ждут проверки, даже если остальные фразы закрылись.
+        const missing = [];
+        let closed = 0;
+        for (const phrase of item.text) {
+          let states = closeQuotes(near(item.sheet, box => inside(at, box)), item, 'box', [phrase]);
+          if (!states.length) states = closeQuotes(sheetStates(item.sheet), item, 'box', [phrase]);
+          const signed = () => sheetStates(item.sheet).some(state => closeInSignature(state, queryFromPhrase(phrase), item, 'box'));
+          if (states.length || signed()) closed += 1;
+          else missing.push(phrase);
         }
+        if (closed) located ||= closed;
+        if (missing.length) flag(item, 'text-not-found', { missing }, near(item.sheet, box => inside(at, box)));
+        else delete item.partial;
       }
       if (!located) {
         // tesseract слова под плашкой не прочитал или прочитал мимо: ищем по цитате из причины.
@@ -466,7 +468,7 @@ const md = [
   ...(unreviewedIssues.length ? [`## Выпуски без решений цензуры (${unreviewedIssues.length}) — в публичный файл не попали`, '', ...unreviewedIssues.map(item => `- ${item.issue}: ${item.messages} сообщений (${item.error})`), ''] : []),
   `## Решения (${review.length})`,
   '',
-  ...review.map(item => `- [${item.problem}] ${item.issue}, полоса ${item.sheet}, ${item.kind}${item.id ? ` \`${item.id}\`` : ''}: \`${JSON.stringify(item.value)}\`${item.tesseract !== undefined ? ` (tesseract: ${item.tesseract ?? 'слов нет'})` : ''}${item.matched ? ` найдено ${item.matched}` : ''}${item.closedInText !== undefined ? ` в тексте ${item.closedInText}, на полосе ${item.onPage}` : ''} — ${problemText[item.problem]}${item.reason ? `. ${item.reason}` : ''}`),
+  ...review.map(item => `- [${item.problem}] ${item.issue}, полоса ${item.sheet}, ${item.kind}${item.id ? ` \`${item.id}\`` : ''}: \`${JSON.stringify(item.value)}\`${item.tesseract !== undefined ? ` (tesseract: ${item.tesseract ?? 'слов нет'})` : ''}${item.missing ? ` нет в тексте: «${item.missing.join('», «')}»` : ''}${item.matched ? ` найдено ${item.matched}` : ''}${item.closedInText !== undefined ? ` в тексте ${item.closedInText}, на полосе ${item.onPage}` : ''} — ${problemText[item.problem]}${item.reason ? `. ${item.reason}` : ''}`),
   '',
   `## Находки сканера в публичном тексте (${hits.length})`,
   '',
