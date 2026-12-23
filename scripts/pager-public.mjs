@@ -277,14 +277,25 @@ for (const [issue, messages] of byIssue) {
             else if (Math.abs(found.score - best[0].found.score) <= 1e-6) best.push({ state, field, found });
           }
         }
+        // Под построчной рамкой tesseract порой читает один огрызок («к», «у», «за»): он одинаково
+        // хорошо ложится в десятки чужих сообщений. Если фразы перечислены в `text`, закрываются они.
+        // Слова длиннее и числа по-прежнему закрываются везде, где нашлись.
+        const scrap = token => token.norm.length < 3 && !/\p{N}/u.test(token.norm);
+        if (best.length > 1 && item.text) {
+          best = best.filter(({ state, field, found }) => !state.tokens[field].slice(found.first, found.last + 1).every(scrap));
+        }
         if (best.length > 1) stats.ambiguous += 1;
         for (const { state, field, found } of best) {
           close(state, field, { start: state.tokens[field][found.first].start, end: state.tokens[field][found.last].end }, item, 'box');
           located += 1;
         }
         // Под плашкой бывает подпись: те же слова закрываются в подписи и адресатах.
+        // Если всё прочитанное уже есть в `text`, это сделают сами фразы: иначе «Ленина» из адреса
+        // задевает адресата «Лена». Лишнее слово под плашкой ищется в подписях полным запросом.
         const bare = queryFromWords(page.words, covered, 0).filter(token => token.covered);
-        for (const state of candidates) closeInSignature(state, bare, item, 'box');
+        const listed = (item.text ?? []).map(compact);
+        const known = token => scrap(token) || listed.some(phrase => phrase.includes(compact(token.norm)));
+        if (!item.text || !bare.every(known)) for (const state of candidates) closeInSignature(state, bare, item, 'box');
         if (best.length && best[0].found.matched < best[0].found.covered) {
           item.partial = `${best[0].found.matched}/${best[0].found.covered}`;
           item.closedIn = best.map(hit => hit.state);
@@ -295,12 +306,21 @@ for (const [issue, messages] of byIssue) {
       // Рамки материалов у Claude приблизительные, и сообщение под плашкой бывает в соседней рамке
       // (телефон Виктоши в №32 (0201)): тогда явные слова ищутся по всей полосе.
       if (item.text) {
-        let byText = closeQuotes(near(item.sheet, box => inside(at, box)), item, 'box', item.text);
-        if (!byText.length) byText = closeQuotes(sheetStates(item.sheet), item, 'box', item.text);
-        if (byText.length) {
-          located ||= byText.length;
-          delete item.partial;
+        // Каждая фраза отвечает за себя: незакрытая могла остаться открытой под другим написанием,
+        // поэтому вся полоса, где её искали, ждёт проверки, даже если остальные фразы закрылись.
+        // Совпадение в подписи засчитывается только у сообщений под плашкой.
+        const missing = [];
+        let closed = 0;
+        for (const phrase of item.text) {
+          let states = closeQuotes(near(item.sheet, box => inside(at, box)), item, 'box', [phrase]);
+          if (!states.length) states = closeQuotes(sheetStates(item.sheet), item, 'box', [phrase]);
+          const signed = () => sheetStates(item.sheet).filter(state => inside(at, articleBox(item.sheet, state))).some(state => closeInSignature(state, queryFromPhrase(phrase), item, 'box'));
+          if (states.length || signed()) closed += 1;
+          else missing.push(phrase);
         }
+        if (closed) located ||= closed;
+        if (missing.length) flag(item, 'text-not-found', { missing });
+        else delete item.partial;
       }
       if (!located) {
         // tesseract слова под плашкой не прочитал или прочитал мимо: ищем по цитате из причины.
@@ -431,6 +451,7 @@ await writeFile(
 );
 
 const problemText = {
+  'text-not-found': 'фраза из `text` не найдена в сообщениях полосы',
   'not-found': 'решение не найдено ни в сообщениях, ни в других материалах полосы',
   'fewer-in-text': 'фраза закрыта в тексте реже, чем встречается на полосе',
   'box-partial': 'под плашкой слова, найденные в тексте не все',
@@ -448,7 +469,7 @@ const md = [
   ...(unreviewedIssues.length ? [`## Выпуски без решений цензуры (${unreviewedIssues.length}) — в публичный файл не попали`, '', ...unreviewedIssues.map(item => `- ${item.issue}: ${item.messages} сообщений (${item.error})`), ''] : []),
   `## Решения (${review.length})`,
   '',
-  ...review.map(item => `- [${item.problem}] ${item.issue}, полоса ${item.sheet}, ${item.kind}${item.id ? ` \`${item.id}\`` : ''}: \`${JSON.stringify(item.value)}\`${item.tesseract !== undefined ? ` (tesseract: ${item.tesseract ?? 'слов нет'})` : ''}${item.matched ? ` найдено ${item.matched}` : ''}${item.closedInText !== undefined ? ` в тексте ${item.closedInText}, на полосе ${item.onPage}` : ''} — ${problemText[item.problem]}${item.reason ? `. ${item.reason}` : ''}`),
+  ...review.map(item => `- [${item.problem}] ${item.issue}, полоса ${item.sheet}, ${item.kind}${item.id ? ` \`${item.id}\`` : ''}: \`${JSON.stringify(item.value)}\`${item.tesseract !== undefined ? ` (tesseract: ${item.tesseract ?? 'слов нет'})` : ''}${item.missing ? ` нет в тексте: «${item.missing.join('», «')}»` : ''}${item.matched ? ` найдено ${item.matched}` : ''}${item.closedInText !== undefined ? ` в тексте ${item.closedInText}, на полосе ${item.onPage}` : ''} — ${problemText[item.problem]}${item.reason ? `. ${item.reason}` : ''}`),
   '',
   `## Находки сканера в публичном тексте (${hits.length})`,
   '',
